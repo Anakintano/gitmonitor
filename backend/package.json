@@ -10,6 +10,7 @@
   
     
   "test": "node --test",
+  "eval:rag": "node scripts/eval-rag.js",
   "migrate:pgvector": "node scripts/migrate-rag-to-pgvector.js",
   
     

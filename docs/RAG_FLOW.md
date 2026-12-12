@@ -150,3 +150,34 @@ Computed in parallel across MongoDB collections:
 | `MONGODB_VECTOR_INDEX_NAME` | `rag_vector_index` | Atlas Vector Search index name on `ragchunks`. |
 | `PGVECTOR_DATABASE_URL` | *(unset)* | Optional PostgreSQL + `pgvector` connection string for HNSW + `tsvector` RRF search and `user_memories`. |
 | `PGVECTOR_EMBEDDING_DIM` | `1024` | Embedding dimension used for `pgvector` schema creation. |
+
+## 6. Offline retrieval benchmark
+
+From a checkout with the backend dependencies installed, run the following commands.
+
+```bash
+cd backend
+npm run eval:rag
+```
+
+The benchmark chunks a fixed list of docs and source files from the current checkout.
+It uses the in-process lexical ranker (up to 24 candidates) and the local reranker
+with the usual context budget and eight-chunk limit. It disables remote reranking
+even in a configured shell. It needs no database, API key, or network access.
+
+Each entry in [rag-golden.json](../backend/test/fixtures/rag-golden.json) pairs a
+question with the repository paths needed to answer it. The command reports missing
+paths and the first relevant rank for each question.
+
+- **Recall@8** averages the fraction of distinct expected paths present in the first
+  eight chunks. Two chunks from one file only cover that path once.
+- **MRR** averages the reciprocal of the first relevant chunk's one-based rank.
+  A miss in the eight returned slots contributes zero. Duplicate chunks still occupy slots.
+- **Out-of-scope rejection** counts questions with an empty `expectedPaths` list that
+  returned no chunks. Any result is a false positive. These questions are excluded
+  from Recall@8 and MRR. The current ranker can return results even without a lexical match.
+
+When adding questions, include any new source paths in the corpus list in
+[eval-rag.js](../backend/scripts/eval-rag.js). Compare revisions on the same corpus
+and questions. This benchmark measures retrieval only. Generated answers, embeddings,
+live repository activity, and database-backed search are outside its scope.

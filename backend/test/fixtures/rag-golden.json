@@ -1,0 +1,136 @@
+[
+  {
+    "category": "readme",
+    "question": "How do I configure the frontend and start the development server locally?",
+    "expectedPaths": [
+      "README.md"
+    ]
+  },
+  {
+    "category": "readme",
+    "question": "What are the prerequisites for running GitHub Monitor on my laptop?",
+    "expectedPaths": [
+      "README.md"
+    ]
+  },
+  {
+    "category": "readme",
+    "question": "How can I migrate my existing MongoDB RAG data to pgvector?",
+    "expectedPaths": [
+      "README.md"
+    ]
+  },
+  {
+    "category": "readme",
+    "question": "Which GitHub OAuth callback URL should I use during local setup?",
+    "expectedPaths": [
+      "README.md"
+    ]
+  },
+  {
+    "category": "auth",
+    "question": "Where does the middleware verify the bearer token from the Authorization header?",
+    "expectedPaths": [
+      "backend/src/middleware/auth.middleware.js"
+    ]
+  },
+  {
+    "category": "auth",
+    "question": "What code returns the invalid or expired token error?",
+    "expectedPaths": [
+      "backend/src/middleware/auth.middleware.js"
+    ]
+  },
+  {
+    "category": "auth",
+    "question": "Which routes connect GitHub OAuth start and callback to their controller functions?",
+    "expectedPaths": [
+      "backend/src/routes/auth.routes.js",
+      "backend/src/controllers/auth.controller.js"
+    ]
+  },
+  {
+    "category": "auth",
+    "question": "Where does login compare the submitted password and sign a JWT?",
+    "expectedPaths": [
+      "backend/src/controllers/auth.controller.js"
+    ]
+  },
+  {
+    "category": "webhooks",
+    "question": "Which controller verifies the GitHub webhook signature using the raw body?",
+    "expectedPaths": [
+      "backend/src/controllers/webhook.controller.js"
+    ]
+  },
+  {
+    "category": "webhooks",
+    "question": "Where is a webhook rejected if the delivery ID header is missing?",
+    "expectedPaths": [
+      "backend/src/controllers/webhook.controller.js"
+    ]
+  },
+  {
+    "category": "webhooks",
+    "question": "Which service ignores ping events and dispatches push events to the push handler?",
+    "expectedPaths": [
+      "backend/src/services/eventdispatcher.service.js"
+    ]
+  },
+  {
+    "category": "webhooks",
+    "question": "What limits the age and number of failed webhook deliveries eligible for recovery?",
+    "expectedPaths": [
+      "backend/src/services/webhookRecovery.service.js"
+    ]
+  },
+  {
+    "category": "branches",
+    "question": "How does branch sync collect commits and contributors from GitHub?",
+    "expectedPaths": [
+      "backend/src/services/branchAnalytics.service.js"
+    ]
+  },
+  {
+    "category": "branches",
+    "question": "Where are merged pull requests and pushed commits aggregated for each branch?",
+    "expectedPaths": [
+      "backend/src/services/branchAnalytics.service.js"
+    ]
+  },
+  {
+    "category": "branches",
+    "question": "Which schema stores a branch head SHA, contributor count and last sync time?",
+    "expectedPaths": [
+      "backend/src/models/Branch.model.js"
+    ]
+  },
+  {
+    "category": "branches",
+    "question": "Where are branch event statistics calculated and stored?",
+    "expectedPaths": [
+      "backend/src/services/branchAnalytics.service.js",
+      "backend/src/models/Branch.model.js"
+    ]
+  },
+  {
+    "category": "negative",
+    "question": "How do I configure the Kubernetes horizontal pod autoscaler?",
+    "expectedPaths": []
+  },
+  {
+    "category": "negative",
+    "question": "Which Stripe webhook reconciles refunded subscription invoices?",
+    "expectedPaths": []
+  },
+  {
+    "category": "negative",
+    "question": "How does this application refresh Google OAuth calendar access?",
+    "expectedPaths": []
+  },
+  {
+    "category": "negative",
+    "question": "What is the weather forecast in Singapore for tomorrow?",
+    "expectedPaths": []
+  }
+]
