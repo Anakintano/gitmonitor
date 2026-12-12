@@ -230,67 +230,63 @@ const generateEmbeddings = async (texts, inputType = "passage") => {
       .slice(offset, offset + EMBEDDING_BATCH_SIZE)
       .map((item) => String(item || "").slice(0, 2000));
 
+    const url = `${config.baseUrl}/embeddings`;
+    const payload = { model: config.embeddingModel, input: batch };
+    const options = {
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      timeout: 25_000,
+    };
+    let response;
     try {
-      const response = await axios.post(
-        `${config.baseUrl}/embeddings`,
-        {
-          model: config.embeddingModel,
-          input: batch,
-          input_type: inputType,
-          encoding_format: "float",
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${config.apiKey}`,
-            "Content-Type": "application/json",
-          },
-          timeout: 25_000,
-        }
+      response = await axios.post(
+        url, { ...payload, input_type: inputType, encoding_format: "float" }, options
       );
-
-      const data = response.data?.data;
-      if (!Array.isArray(data) || data.length !== batch.length) {
+    } catch (error) {
+      if (![400, 422].includes(error.response?.status)) return null;
+      try {
+        response = await axios.post(url, payload, options);
+      } catch {
         return null;
       }
-      const sorted = [...data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-      for (const entry of sorted) {
-        if (!Array.isArray(entry.embedding)) return null;
-        embeddings.push(entry.embedding);
-      }
-    } catch (error) {
-      if (error.response?.status === 400 || error.response?.status === 422) {
-        try {
-          const retry = await axios.post(
-            `${config.baseUrl}/embeddings`,
-            {
-              model: config.embeddingModel,
-              input: batch,
-            },
-            {
-              headers: {
-                Authorization: `Bearer ${config.apiKey}`,
-                "Content-Type": "application/json",
-              },
-              timeout: 25_000,
-            }
-          );
-          const data = retry.data?.data;
-          if (!Array.isArray(data) || data.length !== batch.length) return null;
-          const sorted = [...data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-          for (const entry of sorted) {
-            if (!Array.isArray(entry.embedding)) return null;
-            embeddings.push(entry.embedding);
-          }
-          continue;
-        } catch {
-          return null;
-        }
-      }
-      return null;
     }
+
+    // Some compatible endpoints omit indices and return vectors in request order.
+    // Reject partial or ambiguous batches before associating a vector with a chunk.
+    const data = response?.data?.data;
+    if (!Array.isArray(data) || data.length !== batch.length) return null;
+    const indexed = data.some((entry) => entry?.index != null);
+    const ordered = new Array(batch.length);
+    for (const [position, entry] of data.entries()) {
+      const index = indexed ? entry?.index : position;
+      if (!Number.isInteger(index) || index < 0 || index >= batch.length || ordered[index]) {
+        return null;
+      }
+      const vector = entry?.embedding;
+      if (!Array.isArray(vector) || !vector.length || !vector.every(Number.isFinite)) return null;
+      ordered[index] = vector;
+    }
+    embeddings.push(...ordered);
   }
 
   return embeddings;
+};
+
+// Stage the whole replacement before either storage backend deletes any rows.
+// pgvector otherwise encodes a vector with the wrong dimension as SQL NULL.
+const embedIndexChunks = async (chunks) => {
+  const embeddings = await generateEmbeddings(
+    chunks.map((chunk) => `${chunk.path}\n${chunk.content}`)
+  );
+  if (!embeddings) return false;
+  const dimension = pgvector.isPgVectorEnabled() ? pgvector.getEmbeddingDim() : embeddings[0].length;
+  if (embeddings.some((vector) => vector.length !== dimension)) return false;
+  chunks.forEach((chunk, index) => {
+    chunk.embedding = embeddings[index];
+  });
+  return true;
 };
 
 /**
@@ -513,17 +509,10 @@ const deleteRepositoryRagChunks = async (repositoryId) => {
  */
 const refreshActivityChunks = async (repositoryId, withEmbeddings = false) => {
   const activityChunks = await buildActivityRagChunks(repositoryId);
-  const embeddings = withEmbeddings
-    ? await generateEmbeddings(
-        activityChunks.map((chunk) => `${chunk.path}\n${chunk.content}`),
-        "passage"
-      )
-    : null;
-
-  if (embeddings) {
-    for (let i = 0; i < activityChunks.length; i += 1) {
-      activityChunks[i].embedding = embeddings[i];
-    }
+  const usedEmbeddings = withEmbeddings && activityChunks.length > 0;
+  if (usedEmbeddings && !(await embedIndexChunks(activityChunks))) {
+    // A read-triggered refresh is best effort. Search the last good snapshot.
+    return { activityChunkCount: 0, usedEmbeddings: false, skipped: true };
   }
 
   if (pgvector.isPgVectorEnabled()) {
@@ -537,7 +526,7 @@ const refreshActivityChunks = async (repositoryId, withEmbeddings = false) => {
         chunks: activityChunks,
       });
     }
-    return { activityChunkCount: activityChunks.length, usedEmbeddings: Boolean(embeddings) };
+    return { activityChunkCount: activityChunks.length, usedEmbeddings };
   }
 
   await RagChunk.deleteMany({
@@ -554,7 +543,7 @@ const refreshActivityChunks = async (repositoryId, withEmbeddings = false) => {
     );
   }
 
-  return { activityChunkCount: activityChunks.length, usedEmbeddings: Boolean(embeddings) };
+  return { activityChunkCount: activityChunks.length, usedEmbeddings };
 };
 
 /**
@@ -698,15 +687,14 @@ const indexRepositoryForRag = async ({
 
   const activityChunks = await buildActivityRagChunks(repository._id);
   const chunksToInsert = [...newFileChunks, ...activityChunks];
-  const embeddings = await generateEmbeddings(
-    chunksToInsert.map((chunk) => `${chunk.path}\n${chunk.content}`),
-    "passage"
-  );
-
-  if (embeddings) {
-    for (let i = 0; i < chunksToInsert.length; i += 1) {
-      chunksToInsert[i].embedding = embeddings[i];
-    }
+  const usedEmbeddings = chunksToInsert.length > 0 && Boolean(getNvidiaConfig().apiKey);
+  if (usedEmbeddings && !(await embedIndexChunks(chunksToInsert))) {
+    const error = new Error(
+      "RAG embedding generation failed or returned invalid vectors. " +
+      "Index unchanged. Check the embedding configuration and retry."
+    );
+    error.statusCode = 503;
+    throw error;
   }
 
   if (usePgVector) {
@@ -790,7 +778,7 @@ const indexRepositoryForRag = async ({
     activityChunkCount: activityChunks.length,
     updatedFilesCount: filesToFetch.length,
     reusedFiles: filesToFetch.length === 0 && existingFileCount > 0,
-    usedEmbeddings: Boolean(embeddings),
+    usedEmbeddings,
     ragTreeSha: treeSha,
     ragIndexedAt: indexedAt,
   };

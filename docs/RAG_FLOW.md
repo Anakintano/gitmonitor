@@ -72,9 +72,12 @@ flowchart LR
    - Compares each file's `file.sha` against stored file SHAs in `pgvector` (`getFileShasByRepo`) or MongoDB `RagChunk`.
    - Tracks `ragIndexVersion` (`CURRENT_RAG_INDEX_VERSION = 2`) on `Repository` so repos indexed under earlier chunk limits automatically upgrade on next retrieval.
    - Only fetches and embeds **new or modified** files, deletes removed paths, and reuses unchanged file chunks.
+   - With a configured NVIDIA key, all embedding batches must succeed before a full or incremental index update can delete chunks. Incomplete batches, invalid vectors and mismatched pgvector dimensions leave the previous index intact. The indexing endpoint returns HTTP 503 and a queued rebuild records a failed sync. Retry after checking the embedding service and model dimensions.
+   - Without a key, indexing still supports lexical search. A deletion-only update needs no embedding request.
 4. **Dynamic MongoDB Activity Chunks (`buildActivityRagChunks`)**:
    - Formats the latest `Event` records (including PR/issue `bodySnippet`), deduplicated `Commit` + `BranchCommit` messages with changed files (`+added`, `~modified`, `-removed`), and `Branch` summaries into searchable chunks (`mongodb/recent-events`, `mongodb/recent-commits`, `mongodb/branches`).
    - When `pgvector` is active, `shouldRefreshPgActivityChunks` checks whether newer MongoDB `Event`/`Commit` records exist before re-embedding activity chunks.
+   - If a query-time refresh cannot embed the new activity, retrieval continues against the previous snapshot.
 5. **Background Job Queue & Migration (`rag-queue.service.js`, `migrate-rag-to-pgvector.js`)**:
    - `enqueueRepositoryRagIndex` deduplicates concurrent jobs per repository and runs automatically after `push`, `pull_request`, `issues`, generic webhooks, and branch sync completion.
    - Run `npm run migrate:pgvector` in `backend/` to migrate existing MongoDB `RagChunk` documents and `"up"` feedback memories into PostgreSQL `pgvector` (supports `--prune-mongo`).
