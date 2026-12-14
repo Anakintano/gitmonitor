@@ -444,3 +444,13 @@ test("tokenize handles empty and non-string input", () => {
   assert.deepEqual(tokenize(null), []);
   assert.deepEqual(tokenize(undefined), []);
 });
+
+test("tree coverage warns only when GitHub omitted entries", () => {
+  const { treeCoverage } = require("../src/services/rag.service");
+  const partial = treeCoverage({ truncated: true, tree: [] });
+  assert.equal(partial.truncated, true);
+  assert.match(partial.warning, /GitHub.*incomplete/);
+  for (const tree of [{ truncated: false }, { tree: [] }]) {
+    assert.deepEqual(treeCoverage(tree), { truncated: false, warning: "" });
+  }
+});

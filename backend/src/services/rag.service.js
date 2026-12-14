@@ -549,6 +549,16 @@ const refreshActivityChunks = async (repositoryId, withEmbeddings = false) => {
 /**
  * Index repository files incrementally by Git blob SHA plus MongoDB activity into RagChunk documents.
  */
+const treeCoverage = (tree) => {
+  const truncated = tree?.truncated === true;
+  return {
+    truncated,
+    warning: truncated
+      ? "GitHub returned only part of the repository tree. The index is incomplete and answers may miss files."
+      : "",
+  };
+};
+
 const indexRepositoryForRag = async ({
   repository,
   accessToken,
@@ -779,6 +789,7 @@ const indexRepositoryForRag = async ({
     updatedFilesCount: filesToFetch.length,
     reusedFiles: filesToFetch.length === 0 && existingFileCount > 0,
     usedEmbeddings,
+    ...treeCoverage(tree),
     ragTreeSha: treeSha,
     ragIndexedAt: indexedAt,
   };
@@ -1284,6 +1295,7 @@ module.exports = {
   deleteRepositoryRagChunks,
   refreshActivityChunks,
   getRecentFeedbackTrainingMemories,
+  treeCoverage,
   indexRepositoryForRag,
   retrieveRagContext,
 };
