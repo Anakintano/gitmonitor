@@ -346,7 +346,7 @@ function AI() {
         )
       );
       setNotice(
-        `RAG index updated: ${result.chunkCount} chunks (${result.fileChunkCount} code/doc chunks, ${result.activityChunkCount} commit/event chunks, ${result.updatedFilesCount ?? 0} files updated)${result.usedEmbeddings ? ' with vector embeddings.' : '.'}`
+        result.warning || `RAG index updated: ${result.chunkCount} chunks (${result.fileChunkCount} code/doc chunks, ${result.activityChunkCount} commit/event chunks, ${result.updatedFilesCount ?? 0} files updated)${result.usedEmbeddings ? ' with vector embeddings.' : '.'}`
       );
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to index repository for RAG.');
