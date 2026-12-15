@@ -4,11 +4,18 @@ const app = require("./app");
 const connectDB = require("./config/db.js");
 const pgvector = require("./services/pgvector.service");
 const { recoverMissedWebhooksOnStartup } = require("./services/webhookRecovery.service");
+const { recoverStaleRagJobsOnStartup } = require("./services/rag-queue.service");
 
 const PORT = process.env.PORT || 3000;
 
 const startServer = async () => {
     await connectDB();
+
+    try {
+        await recoverStaleRagJobsOnStartup();
+    } catch (recoveryError) {
+        console.warn("Startup RAG recovery failed:", recoveryError.message);
+    }
 
     if (pgvector.isPgVectorEnabled()) {
         try {
