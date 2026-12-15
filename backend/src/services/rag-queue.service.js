@@ -26,6 +26,29 @@ const mergeHints = (existing = {}, incoming = {}) => {
   };
 };
 
+/**
+ * Mark jobs left in a non-terminal state by a previous backend process as
+ * failed. The in-memory queue cannot survive a restart, so these jobs cannot
+ * safely remain queued or indexing.
+ */
+const recoverStaleRagJobsOnStartup = async () => {
+  const result = await Repository.updateMany(
+    { ragSyncStatus: { $in: ["queued", "indexing"] } },
+    {
+      $set: {
+        ragSyncStatus: "failed",
+        ragSyncError: "RAG indexing was interrupted by a backend server restart. Please retry indexing.",
+      },
+    }
+  );
+
+  const recovered = Number(result.modifiedCount ?? result.nModified ?? 0);
+  if (recovered > 0) {
+    console.log(`Startup RAG recovery marked ${recovered} interrupted job(s) as failed`);
+  }
+  return { recovered };
+};
+
 const runQueuedJob = async (repositoryId, hints) => {
   if (mongoose.connection.readyState !== 1) return;
 
@@ -120,4 +143,5 @@ const enqueueRepositoryRagIndex = (repositoryId, hints = {}) => {
 
 module.exports = {
   enqueueRepositoryRagIndex,
+  recoverStaleRagJobsOnStartup,
 };
