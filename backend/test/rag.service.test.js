@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   chunkText,
+  fetchFileChunks,
   cosineSimilarity,
   rankChunksForQuestion,
   rerankChunks,
@@ -453,4 +454,55 @@ test("tree coverage warns only when GitHub omitted entries", () => {
   for (const tree of [{ truncated: false }, { tree: [] }]) {
     assert.deepEqual(treeCoverage(tree), { truncated: false, warning: "" });
   }
+});
+
+const fileFetchOptions = {
+  repository: { owner: { username: "org" }, name: "repo", defaultBranch: "main" },
+  files: Array.from({ length: 12 }, (_, i) => ({ path: i + ".js", sha: "sha-" + i })),
+};
+
+test("RAG fetches at most five files concurrently and preserves input order", async () => {
+  let active = 0;
+  let peak = 0;
+  const completed = [];
+  const chunks = await fetchFileChunks({
+    ...fileFetchOptions,
+    fetchContent: async ({ path }) => {
+      peak = Math.max(peak, ++active);
+      // The other workers can take more files while the first one waits.
+      if (path === "0.js") await new Promise((resolve) => setImmediate(resolve));
+      else await Promise.resolve();
+      active--;
+      completed.push(path);
+      return "contents of " + path;
+    },
+  });
+  assert.equal(peak, 5);
+  assert.notEqual(completed[0], "0.js");
+  assert.deepEqual(
+    chunks.map(({ path, fileSha }) => ({ path, sha: fileSha })),
+    fileFetchOptions.files
+  );
+});
+
+test("RAG propagates GitHub file errors and stops taking queued files", async () => {
+  const failure = new Error("rate limited");
+  const started = [];
+  await assert.rejects(
+    fetchFileChunks({
+      ...fileFetchOptions,
+      fetchContent: async ({ path }) => {
+        started.push(path);
+        if (path === "0.js") throw failure;
+        await new Promise((resolve) => setImmediate(resolve));
+        return "text";
+      },
+    }),
+    (error) => error === failure
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(started.length, 5);
+  assert.equal(failure.repositoryProvider, "github");
+  assert.equal(failure.githubOperation, "file");
+  assert.equal(failure.githubPath, "0.js");
 });
