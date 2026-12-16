@@ -7,6 +7,7 @@ const Branch = require("../models/Branch.model");
 const BranchCommit = require("../models/BranchCommit.model");
 const RagChunk = require("../models/RagChunk.model");
 const ChatSession = require("../models/ChatSession.model");
+const AiTelemetry = require("../models/AiTelemetry.model");
 const {
   getGithubRepositories,
   getGithubRepositoryById,
@@ -488,6 +489,10 @@ const deleteRepository = async (req, res) => {
       pgvector.isPgVectorEnabled()
         ? pgvector.deleteRagChunks({ repositoryId: repository._id })
         : Promise.resolve(0),
+      AiTelemetry.updateMany(
+        { userId: req.user.user_id, repositoryId: repository._id },
+        { $set: { repositoryId: null } }
+      ),
       ChatSession.updateMany(
         { userId: req.user.user_id, repositoryId: repository._id },
         { $set: { repositoryId: null } }

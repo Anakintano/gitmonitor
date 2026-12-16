@@ -238,6 +238,8 @@ test("deleteRepository removes repository from Repository table and cleans up re
     const BranchCommit = require("../src/models/BranchCommit.model");
     const RagChunk = require("../src/models/RagChunk.model");
     const ChatSession = require("../src/models/ChatSession.model");
+    const AiTelemetry = require("../src/models/AiTelemetry.model");
+    const unlink = t.mock.method(AiTelemetry, "updateMany", async () => ({}));
 
     const originals = {
         userFindById: User.findById,
@@ -314,6 +316,11 @@ test("deleteRepository removes repository from Repository table and cleans up re
     assert.ok(deleted.some((entry) => entry.branches === repoDoc._id));
     assert.ok(deleted.some((entry) => entry.branchCommits === repoDoc._id));
     assert.ok(deleted.some((entry) => entry.chatSessionsUnlinked === true));
+    assert.equal(unlink.mock.callCount(), 1);
+    assert.deepEqual(unlink.mock.calls[0].arguments, [
+        { userId: "owner-id", repositoryId: repoDoc._id },
+        { $set: { repositoryId: null } },
+    ]);
 });
 
 test("available repositories require explicit admin permission", async (t) => {

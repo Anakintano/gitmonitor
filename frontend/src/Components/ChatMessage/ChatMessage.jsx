@@ -78,14 +78,14 @@ function ChatMessage({ message, repositoryMeta, onFeedback }) {
   const getGithubUrl = (source) => {
     if (!repositoryMeta?.htmlUrl || source.sourceType !== 'file') return null;
     const branch = repositoryMeta.defaultBranch || 'main';
-    const encodedPath = source.path
+    const encodedBlobPath = `${branch}/${source.path}`
       .split('/')
       .map((segment) => encodeURIComponent(segment))
       .join('/');
     const lineAnchor = source.startLine
       ? `#L${source.startLine}${source.endLine ? `-L${source.endLine}` : ''}`
       : '';
-    return `${repositoryMeta.htmlUrl}/blob/${encodeURIComponent(branch)}/${encodedPath}${lineAnchor}`;
+    return `${repositoryMeta.htmlUrl}/blob/${encodedBlobPath}${lineAnchor}`;
   };
 
   return (
