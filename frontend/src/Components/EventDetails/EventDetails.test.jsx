@@ -6,6 +6,26 @@ import EventDetails from './EventDetails';
 afterEach(cleanup);
 
 describe('EventDetails', () => {
+  it('renders issue descriptions with GitHub-flavored Markdown', () => {
+    render(
+      <EventDetails
+        event={{ type: 'issue', bodySnippet: 'Fix **login** and ~~remove~~ the workaround.' }}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Issue description' })).toBeTruthy();
+    expect(screen.getByText('login').tagName).toBe('STRONG');
+    expect(screen.getByText('remove').tagName).toBe('DEL');
+  });
+
+  it('keeps the issue note without an empty description when no body is available', () => {
+    render(<EventDetails event={{ type: 'issue' }} onClose={() => {}} />);
+
+    expect(screen.queryByText('Issue description')).toBeNull();
+    expect(screen.getByText(/This is an issue event/)).toBeTruthy();
+  });
+
   it('renders pull request descriptions as GitHub-flavored Markdown', () => {
     render(
       <EventDetails
