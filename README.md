@@ -30,6 +30,7 @@ A full-stack GitHub repository activity monitor, branch/contributor analytics pl
   - **Repo/GitHub RAG + Stats Mode:** Agentic tool-calling and hybrid search (PostgreSQL `pgvector` HNSW + `tsvector` RRF fusion, or MongoDB fallback) indexing **all `README*` and Markdown docs in full**, source code chunks, and live MongoDB commits, PRs, issues, and branches—paired with 30-day & all-time statistics.
   - **Feedback-Trained Assistant:** Thumbs-up confirmations (`verified_correct`) and thumbs-down correction reports (`user_correction`) are stored in MongoDB and `pgvector` (`user_memories`) to guide future responses.
   - **Production UX:** Live SSE token streaming, shining project-aware thinking status indicator, persistent chat sessions, clickable source previews with GitHub line links, Markdown + GFM tables, one-click copy, **Dark & Light theme switching**, telemetry, and per-user rate limiting.
+  - **AI telemetry retention:** Deleting a chat session clears its session and message IDs from your telemetry. Deleting a repository clears its repository ID. Usage and feedback records remain available for reporting.
 
 - **Reduced motion:** The landing page, account screens, and workspace skip GSAP entrance and scroll-triggered effects when your device requests reduced motion.
 

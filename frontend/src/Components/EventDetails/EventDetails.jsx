@@ -180,9 +180,11 @@ function EventDetails({ event, onClose }) {
             </div>
           )}
 
-          {event.type === 'pull_request' && (
+          {(event.type === 'pull_request' || (event.type === 'issue' && event.bodySnippet?.trim())) && (
             <div className="event-details-section">
-              <h3 className="event-details-section-title">Issue / purpose</h3>
+              <h3 className="event-details-section-title">
+                {event.type === 'issue' ? 'Issue description' : 'Issue / purpose'}
+              </h3>
               <div className="event-details-info-value event-details-markdown">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
