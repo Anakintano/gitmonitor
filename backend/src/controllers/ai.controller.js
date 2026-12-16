@@ -617,6 +617,11 @@ const deleteChatSession = async (req, res) => {
       return res.status(404).json({ message: "Chat session not found" });
     }
 
+    await AiTelemetry.updateMany(
+      { userId: req.user.user_id, sessionId },
+      { $set: { sessionId: null, messageId: null } }
+    );
+
     return res.status(200).json({ message: "Chat session deleted" });
   } catch (error) {
     return sendError(res, error, "Delete chat session");

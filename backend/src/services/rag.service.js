@@ -23,6 +23,7 @@ const pgvector = require("./pgvector.service");
 const CHUNK_SIZE = 1200;
 const CHUNK_OVERLAP = 200;
 const MAX_INDEXED_FILES = 120;
+const FILE_FETCH_CONCURRENCY = 5;
 const MAX_CHUNKS_PER_FILE = 16;
 const MAX_DOC_CHUNKS_PER_FILE = 200;
 const CURRENT_RAG_INDEX_VERSION = 2;
@@ -559,6 +560,56 @@ const treeCoverage = (tree) => {
   };
 };
 
+const fetchFileChunks = async ({
+  files,
+  repository,
+  accessToken,
+  fetchContent = getGithubFileContent,
+}) => {
+  const chunksByFile = new Array(files.length);
+  let next = 0;
+  let failed = false;
+
+  const worker = async () => {
+    while (!failed && next < files.length) {
+      // Claim an index before awaiting so completion order cannot reorder chunks.
+      const index = next++;
+      const file = files[index];
+      let rawContent;
+      try {
+        rawContent = await fetchContent({
+          accessToken,
+          owner: repository.owner.username,
+          repository: repository.name,
+          path: file.path,
+          ref: repository.defaultBranch,
+        });
+      } catch (error) {
+        failed = true;
+        if (error && typeof error === "object") {
+          error.repositoryProvider = "github";
+          error.githubOperation = "file";
+          error.githubPath = file.path;
+        }
+        throw error;
+      }
+      chunksByFile[index] = chunkText(rawContent, {
+        path: file.path,
+        sourceType: "file",
+        fileSha: file.sha,
+        maxChunks:
+          isReadmeFile(file.path) || isMarkdownDocFile(file.path)
+            ? MAX_DOC_CHUNKS_PER_FILE
+            : MAX_CHUNKS_PER_FILE,
+      });
+    }
+  };
+
+  const count = Math.min(FILE_FETCH_CONCURRENCY, files.length);
+  await Promise.all(Array.from({ length: count }, worker));
+  return chunksByFile.flat();
+};
+
 const indexRepositoryForRag = async ({
   repository,
   accessToken,
@@ -662,38 +713,11 @@ const indexRepositoryForRag = async ({
     }
   }
 
-  const newFileChunks = [];
-  for (const file of filesToFetch) {
-    let rawContent;
-    try {
-      rawContent = await getGithubFileContent({
-        accessToken,
-        owner: repository.owner.username,
-        repository: repository.name,
-        path: file.path,
-        ref: repository.defaultBranch,
-      });
-    } catch (error) {
-      if (error && typeof error === "object") {
-        error.repositoryProvider = "github";
-        error.githubOperation = "file";
-        error.githubPath = file.path;
-      }
-      throw error;
-    }
-
-    newFileChunks.push(
-      ...chunkText(rawContent, {
-        path: file.path,
-        sourceType: "file",
-        fileSha: file.sha,
-        maxChunks:
-          isReadmeFile(file.path) || isMarkdownDocFile(file.path)
-            ? MAX_DOC_CHUNKS_PER_FILE
-            : MAX_CHUNKS_PER_FILE,
-      })
-    );
-  }
+  const newFileChunks = await fetchFileChunks({
+    files: filesToFetch,
+    repository,
+    accessToken,
+  });
 
   const activityChunks = await buildActivityRagChunks(repository._id);
   const chunksToInsert = [...newFileChunks, ...activityChunks];
@@ -1280,6 +1304,7 @@ const retrieveRagContext = async ({
 };
 
 module.exports = {
+  fetchFileChunks,
   chunkText,
   estimateTokens,
   tokenize,
