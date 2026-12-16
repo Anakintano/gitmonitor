@@ -79,6 +79,7 @@ activityService.chatGeneralAssistant = (...args) =>
 delete require.cache[require.resolve("../src/controllers/ai.controller")];
 const {
   chat,
+  deleteChatSession,
   listAiRepositories,
   indexRepositoryRag,
   submitMessageFeedback,
@@ -449,4 +450,39 @@ test("submitMessageFeedback stores positive confirmation and negative report det
     capturedUpdates[1].$set["messages.$.feedbackReport"],
     "Should also explain GitHub OAuth flow."
   );
+});
+
+test("deleteChatSession detaches only the owner's session and message telemetry links", async (t) => {
+  const ChatSession = require("../src/models/ChatSession.model");
+  const AiTelemetry = require("../src/models/AiTelemetry.model");
+  const sessionId = "65f000000000000000000123";
+  const userId = "owner-id";
+  t.mock.method(ChatSession, "findOneAndDelete", async () => ({ _id: sessionId }));
+  const unlink = t.mock.method(AiTelemetry, "updateMany", async () => ({}));
+  const response = createResponse();
+
+  await deleteChatSession({ params: { sessionId }, user: { user_id: userId } }, response);
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(unlink.mock.callCount(), 1);
+  assert.deepEqual(unlink.mock.calls[0].arguments, [
+    { userId, sessionId },
+    { $set: { sessionId: null, messageId: null } },
+  ]);
+});
+
+test("deleteChatSession leaves telemetry alone when no owned session matches", async (t) => {
+  const ChatSession = require("../src/models/ChatSession.model");
+  const AiTelemetry = require("../src/models/AiTelemetry.model");
+  t.mock.method(ChatSession, "findOneAndDelete", async () => null);
+  const unlink = t.mock.method(AiTelemetry, "updateMany", async () => ({}));
+  const response = createResponse();
+
+  await deleteChatSession(
+    { params: { sessionId: "65f000000000000000000123" }, user: { user_id: "other-id" } },
+    response
+  );
+
+  assert.equal(response.statusCode, 404);
+  assert.equal(unlink.mock.callCount(), 0);
 });
