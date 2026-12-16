@@ -322,3 +322,50 @@ test("deleteRepository removes repository from Repository table and cleans up re
         { $set: { repositoryId: null } },
     ]);
 });
+
+test("available repositories require explicit admin permission", async (t) => {
+    const originals = {
+        userFindById: User.findById,
+        repositoryFind: Repository.find,
+        getGithubRepositories: githubService.getGithubRepositories,
+    };
+    t.after(() => {
+        User.findById = originals.userFindById;
+        Repository.find = originals.repositoryFind;
+        githubService.getGithubRepositories = originals.getGithubRepositories;
+        delete require.cache[controllerPath];
+    });
+    User.findById = () => ({
+        select: async () => ({ githubAccessToken: "test-access-token" }),
+    });
+    Repository.find = (filter) => {
+        assert.deepEqual(filter, { userId: "owner-id" });
+        return { select: () => ({ lean: async () => [{ githubId: 6 }] }) };
+    };
+    githubService.getGithubRepositories = async (token) => {
+        assert.equal(token, "test-access-token");
+        return [
+            { id: 1, permissions: { admin: true } },
+            { id: 2, permissions: { admin: false } },
+            { id: 3, permissions: { push: true } },
+            { id: 4 },
+            { id: 5, permissions: null },
+            { id: 6, permissions: { admin: true } },
+        ];
+    };
+    delete require.cache[controllerPath];
+    const { listAvailableRepositories } = require(controllerPath);
+    const response = createResponse();
+    await listAvailableRepositories({ user: { user_id: "owner-id" } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(
+        response.body.repositories.map(({ githubId, canAdmin }) => ({ githubId, canAdmin })),
+        [
+            { githubId: 1, canAdmin: true },
+            { githubId: 2, canAdmin: false },
+            { githubId: 3, canAdmin: false },
+            { githubId: 4, canAdmin: false },
+            { githubId: 5, canAdmin: false },
+        ]
+    );
+});
