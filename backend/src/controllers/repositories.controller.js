@@ -183,7 +183,7 @@ const listAvailableRepositories = async (req, res) => {
           visibility: repository.visibility || (repository.private ? "private" : "public"),
           private: Boolean(repository.private),
           fork: Boolean(repository.fork),
-          canAdmin: Boolean(repository.permissions?.admin ?? true),
+          canAdmin: repository.permissions?.admin === true,
           language: repository.language || "",
           description: repository.description || "",
           htmlUrl: repository.html_url,
