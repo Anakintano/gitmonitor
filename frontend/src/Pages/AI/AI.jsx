@@ -153,6 +153,7 @@ function ShiningThinkingCard({ stage }) {
 
 function AI() {
   const containerRef = useRef(null);
+  const composerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const [repositories, setRepositories] = useState([]);
   const [repositoryId, setRepositoryId] = useState('');
@@ -253,6 +254,23 @@ function AI() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading, statusLabel]);
 
+  useEffect(() => {
+    const focusComposer = (event) => {
+      if (
+        event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+        !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k' ||
+        event.target.closest?.('input, textarea, select, [contenteditable], [role="textbox"]') ||
+        composerRef.current?.disabled
+      ) return;
+
+      event.preventDefault();
+      composerRef.current?.focus();
+    };
+
+    document.addEventListener('keydown', focusComposer);
+    return () => document.removeEventListener('keydown', focusComposer);
+  }, []);
+
   const handleSelectSession = async (targetSessionId) => {
     if (loading || !targetSessionId) return;
     setError('');
@@ -265,6 +283,7 @@ function AI() {
         setRepositoryId(loaded.repositoryId);
       }
       setMessages(loaded.messages?.length ? loaded.messages : [INITIAL_MESSAGE]);
+      composerRef.current?.focus();
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to load chat session.');
     }
@@ -292,6 +311,7 @@ function AI() {
     setError('');
     setNotice('');
     setStatusLabel('');
+    composerRef.current?.focus();
   };
 
   const handleExportMarkdown = () => {
@@ -674,8 +694,12 @@ function AI() {
 
           <div className="ai-input-area">
             <div className="ai-input-shell">
-              <input
-                type="text"
+              <textarea
+                ref={composerRef}
+                rows={1}
+                aria-label="Chat message"
+                aria-describedby="ai-composer-hint"
+                aria-keyshortcuts="Control+K Meta+K"
                 placeholder={
                   selectedRepository
                     ? `Ask about ${selectedRepository.fullName}, READMEs, auth, commits, or stats...`
@@ -683,7 +707,11 @@ function AI() {
                 }
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  if (!e.repeat) handleSend();
+                }}
                 disabled={loading}
               />
               <button
@@ -694,6 +722,9 @@ function AI() {
               >
                 <Send size={17} />
               </button>
+            </div>
+            <div id="ai-composer-hint" className="ai-composer-hint">
+              Ctrl/⌘ + K to focus · Enter to send · Shift + Enter for a new line
             </div>
           </div>
         </div>

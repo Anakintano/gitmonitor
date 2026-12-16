@@ -520,7 +520,17 @@
   box-shadow: 0 0 0 3px var(--accent-soft), 0 4px 18px rgba(47, 129, 247, 0.14);
 }
 
-.ai-input-shell input {
+.ai-composer-hint {
+  margin-top: var(--space-2);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.ai-input-shell textarea {
+  field-sizing: content;
+  max-height: 9rem;
+  resize: vertical;
+  line-height: 1.5;
   flex: 1;
   min-width: 0;
   padding: 8px 4px;
@@ -530,11 +540,11 @@
   font-size: 14px;
 }
 
-.ai-input-shell input::placeholder {
+.ai-input-shell textarea::placeholder {
   color: var(--text-muted);
 }
 
-.ai-input-shell input:disabled {
+.ai-input-shell textarea:disabled {
   opacity: 0.5;
 }
 
