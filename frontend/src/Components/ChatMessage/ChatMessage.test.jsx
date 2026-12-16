@@ -35,6 +35,20 @@ describe('ChatMessage', () => {
     expect(screen.queryByText('const x = 1;')).toBeNull();
   });
 
+  it('preserves slashes in branch names and escapes each GitHub source URL segment', () => {
+    const message = aiMessage({
+      sources: [{ sourceType: 'file', path: 'src/user guide.md', startLine: 2, endLine: 7 }],
+    });
+    const repositoryMeta = { htmlUrl: 'https://github.com/org/repo', defaultBranch: 'feature/v2#1' };
+
+    render(<ChatMessage message={message} repositoryMeta={repositoryMeta} />);
+    fireEvent.click(screen.getByText(/user guide.md:2-7/));
+
+    expect(screen.getByRole('link', { name: /open on github/i }).getAttribute('href')).toBe(
+      'https://github.com/org/repo/blob/feature/v2%231/src/user%20guide.md#L2-L7'
+    );
+  });
+
   it('opens the report box and submits feedback', async () => {
     const onFeedback = vi.fn().mockResolvedValue({});
     render(<ChatMessage message={aiMessage()} onFeedback={onFeedback} />);
