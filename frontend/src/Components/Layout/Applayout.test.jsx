@@ -27,10 +27,10 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function renderLayout() {
+async function renderLayout(path = "/dashboard") {
   await act(async () => {
     render(
-      <MemoryRouter initialEntries={["/dashboard"]}>
+      <MemoryRouter initialEntries={[path]}>
         <ThemeProvider>
           <AppLayout />
         </ThemeProvider>
@@ -95,4 +95,10 @@ describe("sidebar keyboard navigation", () => {
     fireEvent.keyDown(search, { key: "Escape" });
     expect(document.activeElement).toBe(search);
   });
+});
+
+it("redirects unknown paths to the canonical dashboard route", async () => {
+  await renderLayout("/unknown/nested");
+  expect(screen.getByRole("heading", { name: "Dashboard page" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Dashboard" }).getAttribute("aria-current")).toBe("page");
 });

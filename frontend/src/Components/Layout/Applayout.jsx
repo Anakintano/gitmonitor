@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, Route, Routes } from "react-router-dom";
+import { useLocation, useNavigate, Navigate, Route, Routes } from "react-router-dom";
 import { toast } from "sonner";
 import Dashboard from "../../Pages/Dashboard/Dashboard";
 import Repositories from "../../Pages/Repositories/Repositories";
@@ -155,7 +155,7 @@ const AppLayout = () => {
               path="/settings"
               element={<Settings user={user} onUserUpdate={setUser} />}
             />
-            <Route path="*" element={<Dashboard onNavigate={handleNavigate} />} />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </main>
       </div>
