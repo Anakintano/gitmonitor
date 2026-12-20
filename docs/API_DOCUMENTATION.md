@@ -220,8 +220,10 @@ Return paginated contributor commit counts for the given branch.
 
 All routes require `Authorization: Bearer <jwt_token>`.
 
-### `GET /api/events/dashboard?repositoryId=<optional>`
-Return summary counts (`totalEvents`, `pushes`, `pullRequests`, `issues`), 7-day UTC `weeklyActivity`, and the 6 most recent events (`recentActivity`).
+### `GET /api/events/dashboard?repositoryId=<optional>&tz=<optional>`
+Return summary counts (`totalEvents`, `pushes`, `pullRequests`, `issues`), 7-day `weeklyActivity`, and the 6 most recent events (`recentActivity`).
+
+`weeklyActivity` covers today and the previous six calendar days in the IANA time zone given by `tz` (for example, `Asia/Kolkata`). Omitting `tz` uses UTC; an invalid name returns `400`.
 
 ### `GET /api/events/filters?repositoryId=<optional>`
 Return distinct `branches`, `eventTypes`, and actor `users` across owned repositories.

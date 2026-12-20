@@ -59,7 +59,8 @@ const getEvent = async (id) => {
 };
 
 const getDashboard = async (params = {}) => {
-  const response = await get("/events/dashboard", { params });
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const response = await get("/events/dashboard", { params: { tz, ...params } });
   return {
     ...response,
     recentActivity: response.recentActivity.map(normalizeEvent),

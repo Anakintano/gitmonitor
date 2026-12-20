@@ -378,12 +378,42 @@ const getEvent = async (req, res) => {
   }
 };
 
+const getDashboardCalendar = (timeZone = "UTC") => {
+  // Intl also accepts offset strings on newer Node versions; require a named zone.
+  if (typeof timeZone !== "string" || !/^[A-Za-z][A-Za-z0-9_+/-]*$/.test(timeZone)) {
+    return null;
+  }
+
+  try {
+    const formatter = new Intl.DateTimeFormat("en", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    const parts = Object.fromEntries(formatter.formatToParts(new Date())
+      .map(({ type, value }) => [type, value]));
+    // This UTC date is a label for local calendar arithmetic, not a UTC cutoff.
+    const weekStart = new Date(`${parts.year}-${parts.month}-${parts.day}T00:00:00Z`);
+    weekStart.setUTCDate(weekStart.getUTCDate() - 6);
+    return { timezone: formatter.resolvedOptions().timeZone, weekStart };
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+};
+
 const getDashboard = async (req, res) => {
   try {
     const category = req.query.category || "main";
     if (!["main", "sub", "all"].includes(category)) {
       return res.status(400).json({ message: "Unsupported event category" });
     }
+    const calendar = getDashboardCalendar(req.query.tz);
+    if (!calendar) {
+      return res.status(400).json({ message: "Invalid IANA timezone" });
+    }
+    const { timezone, weekStart } = calendar;
     const repositoryIds = await getOwnedRepositoryIds(
       req.user.user_id,
       req.query.repositoryId
@@ -392,9 +422,7 @@ const getDashboard = async (req, res) => {
     const recentMatch = category === "all"
       ? match
       : { $and: [match, getCategoryFilter(category)] };
-    const weekStart = new Date();
-    weekStart.setUTCHours(0, 0, 0, 0);
-    weekStart.setUTCDate(weekStart.getUTCDate() - 6);
+    const firstDay = weekStart.toISOString().slice(0, 10);
 
     const [counts, dailyCounts, recentEvents] = await Promise.all([
       Event.aggregate([
@@ -413,11 +441,19 @@ const getDashboard = async (req, res) => {
             activityAt: { $ifNull: ["$occurredAt", "$createdAt"] },
           },
         },
-        { $match: { activityAt: { $gte: weekStart } } },
+        {
+          $match: {
+            $expr: {
+              $gte: ["$activityAt", {
+                $dateFromString: { dateString: firstDay, format: "%Y-%m-%d", timezone },
+              }],
+            },
+          },
+        },
         {
           $group: {
             _id: {
-              $dateToString: { format: "%Y-%m-%d", date: "$activityAt" },
+              $dateToString: { format: "%Y-%m-%d", date: "$activityAt", timezone },
             },
             value: { $sum: 1 },
           },

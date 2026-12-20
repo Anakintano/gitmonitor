@@ -288,3 +288,76 @@ test("dashboard counts main and sub-events and filters recent activity by catego
     assert.ok(recentFilter.$and[1].$or[1].action.$nin.includes("assigned"));
     assert.equal(subResponse.body.recentActivity[0].category, "sub");
 });
+
+test("dashboard aligns its seven-day cutoff, buckets, and labels in the selected timezone", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-03-09T03:30:00Z") });
+    t.mock.method(Repository, "find", stubOwnedRepositories(["repo-1"]));
+    t.mock.method(Event, "find", () => ({
+        sort() { return this; },
+        limit() { return this; },
+        populate() { return this; },
+        lean: async () => [],
+    }));
+
+    const cases = [
+        [undefined, "2026-03-03", "2026-03-09", "2026-03-03T00:00Z", "2026-03-09T12:00Z", "Tue", "Mon"],
+        ["Asia/Kolkata", "2026-03-03", "2026-03-09", "2026-03-02T18:30Z", "2026-03-08T20:00Z", "Tue", "Mon"],
+        ["America/New_York", "2026-03-02", "2026-03-08", "2026-03-02T05:00Z", "2026-03-09T03:15Z", "Mon", "Sun"],
+    ];
+
+    for (const [tz, firstDay, lastDay, cutoff, latestEvent, firstWeekday, lastWeekday] of cases) {
+        const expectedZone = new Intl.DateTimeFormat("en", { timeZone: tz || "UTC" })
+            .resolvedOptions().timeZone;
+        const firstEvent = new Date(cutoff);
+        const lastEvent = new Date(latestEvent);
+        const events = [
+            { occurredAt: new Date(firstEvent.getTime() - 1) },
+            { occurredAt: firstEvent },
+            { createdAt: lastEvent },
+        ];
+        const aggregate = t.mock.method(Event, "aggregate", async (pipeline) => {
+            if (pipeline.length === 2) return [];
+            assert.deepEqual(pipeline[0], { $match: { repositoryId: { $in: ["repo-1"] } } });
+            assert.deepEqual(pipeline[1].$addFields.activityAt, {
+                $ifNull: ["$occurredAt", "$createdAt"],
+            });
+            assert.deepEqual(pipeline[2].$match.$expr.$gte, ["$activityAt", {
+                $dateFromString: { dateString: firstDay, format: "%Y-%m-%d", timezone: expectedZone },
+            }]);
+            const dateFormat = pipeline[3].$group._id.$dateToString;
+            assert.deepEqual(dateFormat, { format: "%Y-%m-%d", date: "$activityAt", timezone: expectedZone });
+
+            // Stand in for MongoDB using a fixed expected UTC cutoff and the
+            // time zone the controller actually passes to the group expression.
+            const formatter = new Intl.DateTimeFormat("en-CA", {
+                timeZone: dateFormat.timezone, year: "numeric", month: "2-digit", day: "2-digit",
+            });
+            return events.map((event) => event.occurredAt || event.createdAt)
+                .filter((date) => date >= firstEvent)
+                .map((date) => ({ _id: formatter.format(date), value: 1 }));
+        });
+
+        const response = createResponse();
+        await getDashboard({ user: { user_id: "owner-id" }, query: tz ? { tz } : {} }, response);
+        assert.equal(response.statusCode, 200);
+        assert.equal(response.body.weeklyActivity.length, 7);
+        assert.deepEqual(response.body.weeklyActivity[0], { date: firstDay, day: firstWeekday, value: 1 });
+        assert.deepEqual(response.body.weeklyActivity[6], { date: lastDay, day: lastWeekday, value: 1 });
+        assert.deepEqual(response.body.weeklyActivity.slice(1, -1).map((day) => day.value), [0, 0, 0, 0, 0]);
+        aggregate.mock.restore();
+    }
+});
+
+test("dashboard rejects unsupported or non-IANA timezone query values before querying", async (t) => {
+    const find = t.mock.method(Repository, "find", () => {
+        throw new Error("repository query must not run for an invalid timezone");
+    });
+
+    for (const tz of ["Mars/Olympus", "+05:30", "", ["UTC", "Asia/Kolkata"]]) {
+        const response = createResponse();
+        await getDashboard({ user: { user_id: "owner-id" }, query: { tz } }, response);
+        assert.equal(response.statusCode, 400);
+        assert.deepEqual(response.body, { message: "Invalid IANA timezone" });
+    }
+    assert.equal(find.mock.callCount(), 0);
+});
