@@ -1,5 +1,6 @@
 import { Suspense, lazy } from "react";
 import { Navigate, Routes, Route } from "react-router-dom";
+import ErrorBoundary from "./Components/ErrorBoundary";
 import { Toaster } from "sonner";
 
 import { ThemeProvider } from "./context/ThemeProvider";
@@ -57,31 +58,33 @@ function AppShell() {
         }}
       />
 
-      <Suspense fallback={<RouteFallback />}>
-        <Routes>
-          <Route path="/" element={<LandingPage />} />
+      <ErrorBoundary>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
 
-          <Route
-            path="/login"
-            element={<RedirectIfAuthenticated><Login /></RedirectIfAuthenticated>}
-          />
+            <Route
+              path="/login"
+              element={<RedirectIfAuthenticated><Login /></RedirectIfAuthenticated>}
+            />
 
-          <Route
-            path="/register"
-            element={<RedirectIfAuthenticated><Register /></RedirectIfAuthenticated>}
-          />
+            <Route
+              path="/register"
+              element={<RedirectIfAuthenticated><Register /></RedirectIfAuthenticated>}
+            />
 
-          <Route
-            path="/connect-github"
-            element={<RequireAuth><ConnectGithub /></RequireAuth>}
-          />
+            <Route
+              path="/connect-github"
+              element={<RequireAuth><ConnectGithub /></RequireAuth>}
+            />
 
-          <Route
-            path="/*"
-            element={<RequireAuth><AppLayout /></RequireAuth>}
-          />
-        </Routes>
-      </Suspense>
+            <Route
+              path="/*"
+              element={<RequireAuth><AppLayout /></RequireAuth>}
+            />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
     </>
   );
 }
