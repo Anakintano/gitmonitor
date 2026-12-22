@@ -103,7 +103,20 @@ export function AuthProvider({ children }) {
         return;
       }
 
+      if (event.storageArea && event.storageArea !== window.localStorage) {
+        return;
+      }
+
       const nextToken = readStoredToken();
+      if (nextToken === token) {
+        return;
+      }
+      try {
+        localStorage.removeItem(REPOSITORY_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors in restricted browser contexts.
+      }
+      setUser(null);
       setToken(nextToken);
       if (!nextToken) {
         setUser(null);
@@ -115,7 +128,7 @@ export function AuthProvider({ children }) {
 
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
-  }, []);
+  }, [token]);
 
   const value = useMemo(
     () => ({
